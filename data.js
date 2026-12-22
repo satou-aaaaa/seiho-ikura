@@ -133,7 +133,24 @@
   }
   // 金額の組が6通りより少ない種類は lo=hi にする（QA の「6通り以上」から外す）
   const combos = (spec) => Object.values(spec).reduce((n, s) => n * (Math.floor((s[1] - s[0]) / s[2]) + 1), 1);
+  // 「ちょうど」の7種類（w_20k・w_80k・w_40k・w_25k・w_100k・y_120・y_30k）は、前は金額も年も決まっていて、30回作っても1通りだった。
+  // 2026-12-24 以降の日と日付のない種（練習・とことん）は、表の段の境目と契約の年（子の年齢）を変えて出す。過去の日は変えない（2026-12-22 磨く回）。
+  const WIDE_FROM = "2026-12-24";
+  const wideMaker = (field, cuts, y0, y1, young) => (R) => {
+    const b = cuts[ri(R, 0, cuts.length - 1)], yr = ri(R, y0, y1), mk = field === "ik" ? "＄J" : "＄I";
+    const age = young ? ri(R, 16, 22) : 0, sent = (young ? `${age}歳の子を扶養している。` : "") + `${yr}年に入った生命保険の保険料を、1年にちょうど${mk}払った。`;
+    const P = maker(sent, { [field]: [b, b, 1] }, young)(R);
+    P.look = `${b / MAN}万円「以下」の行。`; P.v = `${P.v}/${yr}/${age}`; // 同じ金額でも年・年齢がちがえば別の問題と数える
+    return P;
+  };
+  const WIDE = {
+    w_20k: wideMaker("ip", [20000, 40000, 80000], 2012, 2025, 0), w_80k: wideMaker("ip", [20000, 40000, 80000], 2012, 2025, 0), w_40k: wideMaker("ip", [20000, 40000, 80000], 2012, 2025, 0),
+    w_25k: wideMaker("ik", [25000, 50000, 100000], 1990, 2011, 0), w_100k: wideMaker("ik", [25000, 50000, 100000], 1990, 2011, 0),
+    y_120: wideMaker("ip", [30000, 60000, 120000], 2012, 2025, 1), y_30k: wideMaker("ip", [30000, 60000, 120000], 2012, 2025, 1),
+  };
+  const isWide = (tag) => { const d = (String(tag).split("|")[1] || "").slice(0, 10); return !/^\d{4}-\d{2}-\d{2}$/.test(d) || d >= WIDE_FROM; };
   const KINDS = D.map(([id, lv, grp, sent, spec, young, look]) => ({ id, lv, grp, col: "a", sent, lo: 0, hi: combos(spec) < 6 ? 0 : 1, look, src: ["a"], name: GROUPS[grp].name + "：" + sent.replace(/＄./g, "○円").slice(0, 22) + "…", key: KEY[grp], why: GRP_WHY[grp], make: maker(sent, spec, young) }));
+  KINDS.forEach((k) => { if (WIDE[k.id]) k.hi = 1; }); // 新しい出し方では30回で5通り以上になる印（qa の「種類の幅」が見る）
   const BY = Object.fromEntries(KINDS.map((k) => [k.id, k]));
   const kindsOf = (lv) => KINDS.filter((k) => k.lv === lv).map((k) => k.id);
   const GRP_OF = Object.fromEntries(KINDS.map((k) => [k.id, k.grp]));
@@ -149,7 +166,7 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = BY[kind];
     if (!k) return null;
-    const p = k.make(rng(seedOf(tag)), k.lv);
+    const p = (WIDE[kind] && isWide(tag) ? WIDE[kind] : k.make)(rng(seedOf(tag)), k.lv);
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, why: k.why, grp: k.grp, gwhy: GRP_WHY[k.grp], media: MEDIA[k.col], src: k.src.map((s) => SRC[s]), ...p };
   }
   const keyOf = (P) => `${P.kind}:${P.q}:${P.opts.slice().sort().join("/")}`;
